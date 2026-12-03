@@ -6,10 +6,10 @@
 const localStreamConfig = {
   // Camera settings (IP and port are now dynamic via camera settings page)
   camera: {
-    ip: '10.10.10.146', // Fallback default only
+    ip: '192.168.60.103', // Fallback default only
     port: 554, // Fallback default only
     username: 'admin',
-    password: 'admin123',
+    password: 'admin.123',
     channel: 1,
     subtype: 0
   },

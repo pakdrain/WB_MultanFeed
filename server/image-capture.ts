@@ -4,11 +4,12 @@ import { spawn } from 'child_process';
 import { log } from './vite';
 
 export interface CaptureImageOptions {
-  slipNo: string;
+  slipNo: string;           // ✅ imageWbId removed
   cameraIp: string;
   cameraPort: number;
   username?: string;
   password?: string;
+  entryType?: string;
 }
 
 export class ImageCaptureService {
@@ -17,94 +18,108 @@ export class ImageCaptureService {
   private secondWeightFolder = 'second_weight';
 
   async ensureDirectoriesExist(): Promise<void> {
-    try {
-      const firstWeightPath = path.join(this.baseImagePath, this.firstWeightFolder);
-      const secondWeightPath = path.join(this.baseImagePath, this.secondWeightFolder);
-      await fs.mkdir(firstWeightPath, { recursive: true });
-      await fs.mkdir(secondWeightPath, { recursive: true });
-      log(`📁 Created directories: ${firstWeightPath}, ${secondWeightPath}`);
-    } catch (error: any) {
-      log(`❌ Error creating directories: ${error.message}`);
-      throw error;
-    }
+    const firstWeightPath = path.join(this.baseImagePath, this.firstWeightFolder);
+    const secondWeightPath = path.join(this.baseImagePath, this.secondWeightFolder);
+    await fs.mkdir(firstWeightPath, { recursive: true });
+    await fs.mkdir(secondWeightPath, { recursive: true });
   }
 
-  async captureFirstWeightImage(options: CaptureImageOptions): Promise<string> {
-    const { slipNo, cameraIp, cameraPort, username = 'admin', password = 'admin123' } = options;
+  // ✅ Capture First Weight Image - Fiscal Year based, no imageWbId
+  async captureFirstWeightImage(
+    options: CaptureImageOptions
+  ): Promise<string> {
+    const {
+      slipNo,
+      cameraIp,
+      cameraPort,
+      username = 'admin',
+      password = 'admin.123',
+      entryType = 'default'
+    } = options;
 
-    try {
-      await this.ensureDirectoriesExist();
+    await this.ensureDirectoriesExist();
 
-      // Check if image already exists for this slip number
-      const existingImages = await this.getFirstWeightImages();
-      const existingImage = existingImages.find(img => img.includes(`slip_${slipNo}_`));
+    const cleanSlipNo = String(slipNo).trim();
+    const cleanEntryType = String(entryType).trim();
 
-      if (existingImage) {
-        log(`📸 Image already exists for slip ${slipNo}, skipping capture`);
-        return path.join(this.baseImagePath, this.firstWeightFolder, existingImage);
-      }
+    const firstWeightPath = path.join(
+      this.baseImagePath,
+      this.firstWeightFolder
+    );
 
-      // Generate filename with slip number and timestamp
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `slip_${slipNo}_${timestamp}.jpg`;
-      const imagePath = path.join(this.baseImagePath, this.firstWeightFolder, filename);
+    // Fiscal Year Logic:
+    // Jan-Jun  => Current Year
+    // Jul-Dec  => Next Year
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1; // 1-12
 
-      // Construct RTSP URL
-      const rtspUrl = `rtsp://${username}:${password}@${cameraIp}:${cameraPort}/cam/realmonitor?channel=1&subtype=0`;
+    const fiscalYear =
+      currentMonth >= 7
+        ? now.getFullYear() + 1
+        : now.getFullYear();
 
-      log(`📸 Capturing image for slip ${slipNo} from camera ${cameraIp}:${cameraPort}`);
+    // Filename Format: slip_1001_PURCHASE_2027.jpg
+    const filename = `slip_${cleanSlipNo}_${cleanEntryType}_${fiscalYear}.jpg`;
 
-      // Use FFmpeg to capture a single frame from RTSP stream
-      const success = await this.captureImageWithFFmpeg(rtspUrl, imagePath);
+    const imagePath = path.join(firstWeightPath, filename);
 
-      if (success) {
-        log(`✅ Image captured successfully: ${filename}`);
-        return imagePath;
-      } else {
-        throw new Error('Failed to capture image');
-      }
-    } catch (error: any) {
-      log(`❌ Error capturing first weight image: ${error.message}`);
-      throw error;
+    const rtspUrl = `rtsp://${username}:${password}@${cameraIp}:${cameraPort}/cam/realmonitor?channel=1&subtype=0`;
+
+    log(`📸 Capturing first weight image for slip ${cleanSlipNo}...`);
+
+    const success = await this.captureImageWithFFmpeg(rtspUrl, imagePath);
+
+    if (!success) {
+      throw new Error('Failed to capture image');
     }
+
+    log(`✅ First weight image captured: ${filename}`);
+
+    return imagePath;
   }
 
+  // ✅ Capture Second Weight Image - Fiscal Year based, no imageWbId
   async captureSecondWeightImage(options: CaptureImageOptions): Promise<string> {
-    const { slipNo, cameraIp, cameraPort, username = 'admin', password = 'admin123' } = options;
+    const {
+      slipNo,
+      cameraIp,
+      cameraPort,
+      username = 'admin',
+      password = 'admin.123',
+      entryType = 'default'
+    } = options;
 
-    try {
-      await this.ensureDirectoriesExist();
+    await this.ensureDirectoriesExist();
 
-      // Check if image already exists for this slip number
-      const existingImages = await this.getSecondWeightImages();
-      const existingImage = existingImages.find((img: string) => img.includes(`slip_${slipNo}_`));
+    const cleanSlipNo = String(slipNo).trim();
+    const cleanEntryType = String(entryType).trim();
 
-      if (existingImage) {
-        log(`📸 Second weight image already exists for slip ${slipNo}, skipping capture`);
-        return path.join(this.baseImagePath, this.secondWeightFolder, existingImage);
-      }
+    const secondWeightPath = path.join(this.baseImagePath, this.secondWeightFolder);
 
-      // Generate filename with slip number and timestamp
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `slip_${slipNo}_${timestamp}.jpg`;
-      const imagePath = path.join(this.baseImagePath, this.secondWeightFolder, filename);
+    // Fiscal Year Logic:
+    // Jan-Jun  => Current Year
+    // Jul-Dec  => Next Year
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1; // 1-12
 
-      // Construct RTSP URL
-      const rtspUrl = `rtsp://${username}:${password}@${cameraIp}:${cameraPort}/cam/realmonitor?channel=1&subtype=0`;
+    const fiscalYear =
+      currentMonth >= 7
+        ? now.getFullYear() + 1
+        : now.getFullYear();
 
-      log(`📸 Capturing second weight image for slip ${slipNo}...`);
-      const success = await this.captureImageWithFFmpeg(rtspUrl, imagePath);
+    // Filename Format: slip_1001_PURCHASE_2027.jpg
+    const filename = `slip_${cleanSlipNo}_${cleanEntryType}_${fiscalYear}.jpg`;
 
-      if (success) {
-        log(`✅ Second weight image captured successfully: ${filename}`);
-        return imagePath;
-      } else {
-        throw new Error('Failed to capture second weight image');
-      }
-    } catch (error: any) {
-      log(`❌ Error capturing second weight image: ${error.message}`);
-      throw error;
-    }
+    const imagePath = path.join(secondWeightPath, filename);
+
+    const rtspUrl = `rtsp://${username}:${password}@${cameraIp}:${cameraPort}/cam/realmonitor?channel=1&subtype=0`;
+    log(`📸 Capturing second weight image for slip ${cleanSlipNo}...`);
+
+    const success = await this.captureImageWithFFmpeg(rtspUrl, imagePath);
+    if (!success) throw new Error('Failed to capture second weight image');
+
+    log(`✅ Second weight image captured: ${filename}`);
+    return imagePath;
   }
 
   private captureImageWithFFmpeg(rtspUrl: string, outputPath: string): Promise<boolean> {
@@ -114,34 +129,21 @@ export class ImageCaptureService {
         '-i', rtspUrl,
         '-frames:v', '1',
         '-q:v', '2',
-        '-y', // Overwrite output file
+        '-y',
         outputPath
       ];
 
-      const ffmpeg = spawn('ffmpeg', ffmpegArgs, {
-        stdio: ['ignore', 'pipe', 'pipe']
-      });
+      const ffmpeg = spawn('ffmpeg', ffmpegArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
 
       let errorOutput = '';
+      ffmpeg.stderr.on('data', data => { errorOutput += data.toString(); });
 
-      ffmpeg.stderr.on('data', (data) => {
-        errorOutput += data.toString();
+      ffmpeg.on('close', code => {
+        if (code === 0) resolve(true);
+        else reject(new Error(`FFmpeg exited with code ${code}: ${errorOutput}`));
       });
 
-      ffmpeg.on('close', (code) => {
-        if (code === 0) {
-          resolve(true);
-        } else {
-          log(`❌ FFmpeg error: ${errorOutput}`);
-          reject(new Error(`FFmpeg exited with code ${code}`));
-        }
-      });
-
-      ffmpeg.on('error', (error) => {
-        reject(error);
-      });
-
-      // Set timeout for capture (10 seconds)
+      ffmpeg.on('error', reject);
       setTimeout(() => {
         ffmpeg.kill('SIGKILL');
         reject(new Error('Image capture timeout'));
@@ -149,37 +151,99 @@ export class ImageCaptureService {
     });
   }
 
-  async getFirstWeightImages(): Promise<string[]> {
+  // ✅ Get First Weight Images - Filter by fiscal year
+  async getFirstWeightImages(entryType?: string, slipNo?: string, fiscalYear?: number): Promise<string[]> {
+    const folderPath = path.join(this.baseImagePath, this.firstWeightFolder);
+
     try {
-      const firstWeightPath = path.join(this.baseImagePath, this.firstWeightFolder);
-      const files = await fs.readdir(firstWeightPath);
+      const files = await fs.readdir(folderPath);
+
       return files
-        .filter(file => file.toLowerCase().endsWith('.jpg') || file.toLowerCase().endsWith('.jpeg'))
+        .filter(file => /\.(jpg|jpeg)$/i.test(file))
+        .filter(file => (!entryType || file.includes(`_${entryType}_`)))
+        .filter(file => (!slipNo || file.includes(`slip_${slipNo}_`)))
+        .filter(file => {
+          if (!fiscalYear) return true;
+          // Extract fiscal year from filename: slip_1001_PURCHASE_2027.jpg
+          const parts = file.split('_');
+          const yearPart = parts[parts.length - 1].replace('.jpg', '').replace('.jpeg', '');
+          return yearPart === String(fiscalYear);
+        })
         .sort()
-        .reverse(); // Most recent first
-    } catch (error: any) {
-      log(`❌ Error reading first weight images: ${error.message}`);
+        .reverse();
+
+    } catch (error) {
       return [];
     }
   }
 
-  async getSecondWeightImages(): Promise<string[]> {
+  // ✅ Get Second Weight Images - Filter by fiscal year
+  async getSecondWeightImages(entryType?: string, slipNo?: string, fiscalYear?: number): Promise<string[]> {
+    const folderPath = path.join(this.baseImagePath, this.secondWeightFolder);
+
     try {
-      const secondWeightPath = path.join(this.baseImagePath, this.secondWeightFolder);
-      const files = await fs.readdir(secondWeightPath);
+      const files = await fs.readdir(folderPath);
+
       return files
-        .filter(file => file.toLowerCase().endsWith('.jpg') || file.toLowerCase().endsWith('.jpeg'))
+        .filter(file => /\.(jpg|jpeg)$/i.test(file))
+        .filter(file => (!entryType || file.includes(`_${entryType}_`)))
+        .filter(file => (!slipNo || file.includes(`slip_${slipNo}_`)))
+        .filter(file => {
+          if (!fiscalYear) return true;
+          // Extract fiscal year from filename: slip_1001_PURCHASE_2027.jpg
+          const parts = file.split('_');
+          const yearPart = parts[parts.length - 1].replace('.jpg', '').replace('.jpeg', '');
+          return yearPart === String(fiscalYear);
+        })
         .sort()
-        .reverse(); // Most recent first
-    } catch (error: any) {
-      log(`❌ Error reading second weight images: ${error.message}`);
+        .reverse();
+
+    } catch (error) {
       return [];
     }
   }
 
-  async deleteImage(filename: string): Promise<boolean> {
+  // ✅ Get latest first weight image
+  async getLatestFirstWeightImage(
+    slipNo: string,
+    entryType?: string,
+    fiscalYear?: number
+  ): Promise<string | null> {
+    const images = await this.getFirstWeightImages(
+      entryType,
+      slipNo,
+      fiscalYear
+    );
+
+    return images.length > 0 ? images[0] : null;
+  }
+
+  // ✅ Get latest second weight image
+  async getLatestSecondWeightImage(
+    slipNo: string,
+    entryType?: string,
+    fiscalYear?: number
+  ): Promise<string | null> {
+    const images = await this.getSecondWeightImages(
+      entryType,
+      slipNo,
+      fiscalYear
+    );
+
+    return images.length > 0 ? images[0] : null;
+  }
+
+  // ✅ Get current fiscal year helper
+  getCurrentFiscalYear(): number {
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    return currentMonth >= 7 ? now.getFullYear() + 1 : now.getFullYear();
+  }
+
+  async deleteImage(filename: string, firstWeight = true): Promise<boolean> {
+    const folder = firstWeight ? this.firstWeightFolder : this.secondWeightFolder;
+    const imagePath = path.join(this.baseImagePath, folder, filename);
     try {
-      const imagePath = path.join(this.baseImagePath, this.firstWeightFolder, filename);
       await fs.unlink(imagePath);
       log(`🗑️ Deleted image: ${filename}`);
       return true;

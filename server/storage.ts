@@ -40,11 +40,11 @@ export class MemStorage implements IStorage {
     const camera: Camera = {
       id,
       name: "Camera 01",
-      ip: "10.10.10.146",
+      ip: "192.168.60.103",
       port: 554,
       username: "admin",
-      password: "admin123",
-      rtspUrl: "rtsp://admin:admin123@10.10.10.146:554/cam/realmonitor?channel=1&subtype=0",
+      password: "admin.123",
+      rtspUrl: "rtsp://admin:admin.123@192.168.60.103:554/cam/realmonitor?channel=1&subtype=0",
       isActive: true,
       createdAt: new Date(),
     };

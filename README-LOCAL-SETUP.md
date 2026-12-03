@@ -38,7 +38,7 @@ The application includes enhanced features specifically for camera movement:
 
 **If stream doesn't auto-start:**
 - Refresh the browser page
-- Check that your camera is accessible at 10.10.10.146:554
+- Check that your camera is accessible at 192.168.60.103:554
 
 **If camera movement causes long interruptions:**
 - This is normal for 2-3 seconds during movement
@@ -52,10 +52,10 @@ The application includes enhanced features specifically for camera movement:
 ## Configuration
 
 Your camera settings are configured for:
-- IP: 10.10.10.146
+- IP: 192.168.60.103
 - Port: 554
 - Username: admin
-- Password: admin123
+- Password: admin.123
 - Channel: 1
 
 To modify these settings, edit the camera configuration in `server/storage.ts`
